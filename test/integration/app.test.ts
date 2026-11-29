@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../src/api/app.js";
+import { inject } from "../inject.js";
 import { runCollector } from "../../src/collect.js";
 import type { Collector } from "../../src/collectors/index.js";
 import { migrate } from "../../src/db/migrate.js";
@@ -18,7 +19,7 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
   let admin: pg.Pool;
   let pool: pg.Pool;
   let repo: PgRepository;
-  let app: Awaited<ReturnType<typeof buildApp>>;
+  let app: ReturnType<typeof buildApp>;
   let key: string;
   let otherKey: string;
   let hookUrl: string;
@@ -61,11 +62,10 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
     otherKey = await repo.createKey("other");
     await new Promise<void>((r) => hookServer.listen(0, "127.0.0.1", r));
     hookUrl = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}/hook`;
-    app = await buildApp({ config: { LOG_LEVEL: "silent", RATE_LIMIT_PER_MINUTE: 1000, TRUST_PROXY: false, WEBHOOK_ALLOW_INSECURE: true, MAX_ALERTS_PER_KEY: 2 }, repo });
+    app = buildApp({ config: { LOG_LEVEL: "silent", RATE_LIMIT_PER_MINUTE: 1000, TRUST_PROXY: false, WEBHOOK_ALLOW_INSECURE: true, MAX_ALERTS_PER_KEY: 2 }, repo });
   });
 
   afterAll(async () => {
-    await app?.close();
     await new Promise<void>((r) => hookServer.close(() => r()));
     await pool?.end();
     await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
@@ -73,47 +73,47 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
   });
 
   it("reports health, readiness and metrics", async () => {
-    expect((await app.inject("/healthz")).statusCode).toBe(200);
-    expect((await app.inject("/readyz")).json()).toEqual({ status: "ready" });
-    expect((await app.inject("/metrics")).body).toContain("http_request_duration_seconds");
+    expect((await inject(app, "/healthz")).statusCode).toBe(200);
+    expect((await inject(app, "/readyz")).json()).toEqual({ status: "ready" });
+    expect((await inject(app, "/metrics")).body).toContain("http_request_duration_seconds");
   });
 
   it("manages alerts per key with validation", async () => {
     const body = { gpuModel: "h100", maxPricePerGpuHour: 1.5, webhookUrl: hookUrl, cooldownMinutes: 60 };
-    expect((await app.inject({ method: "POST", url: "/v1/alerts", payload: body })).statusCode).toBe(401);
-    expect((await app.inject({ method: "POST", url: "/v1/alerts", headers: auth(key), payload: { ...body, maxPricePerGpuHour: -1 } })).statusCode).toBe(400);
-    expect((await app.inject({ method: "POST", url: "/v1/alerts", headers: auth(key), payload: { ...body, webhookUrl: "ftp://x" } })).statusCode).toBe(400);
+    expect((await inject(app, { method: "POST", url: "/v1/alerts", payload: body })).statusCode).toBe(401);
+    expect((await inject(app, { method: "POST", url: "/v1/alerts", headers: auth(key), payload: { ...body, maxPricePerGpuHour: -1 } })).statusCode).toBe(400);
+    expect((await inject(app, { method: "POST", url: "/v1/alerts", headers: auth(key), payload: { ...body, webhookUrl: "ftp://x" } })).statusCode).toBe(400);
 
-    const created = await app.inject({ method: "POST", url: "/v1/alerts", headers: auth(key), payload: body });
+    const created = await inject(app, { method: "POST", url: "/v1/alerts", headers: auth(key), payload: body });
     expect(created.statusCode).toBe(201);
     expect(created.json()).toMatchObject({ gpuModel: "H100", pricingType: null, signingSecret: expect.stringMatching(/^whsec_/) });
 
-    const list = (await app.inject({ url: "/v1/alerts", headers: auth(key) })).json();
+    const list = (await inject(app, { url: "/v1/alerts", headers: auth(key) })).json();
     expect(list.alerts).toHaveLength(1);
     expect(JSON.stringify(list)).not.toContain("whsec_");
-    expect((await app.inject({ url: "/v1/alerts", headers: auth(otherKey) })).json().alerts).toEqual([]);
+    expect((await inject(app, { url: "/v1/alerts", headers: auth(otherKey) })).json().alerts).toEqual([]);
 
-    const throwaway = (await app.inject({ method: "POST", url: "/v1/alerts", headers: auth(key), payload: body })).json();
-    expect((await app.inject({ method: "POST", url: "/v1/alerts", headers: auth(key), payload: body })).statusCode).toBe(409); // limit 2
-    expect((await app.inject({ method: "DELETE", url: `/v1/alerts/${throwaway.id}`, headers: auth(otherKey) })).statusCode).toBe(404);
-    expect((await app.inject({ method: "DELETE", url: `/v1/alerts/${throwaway.id}`, headers: auth(key) })).statusCode).toBe(204);
+    const throwaway = (await inject(app, { method: "POST", url: "/v1/alerts", headers: auth(key), payload: body })).json();
+    expect((await inject(app, { method: "POST", url: "/v1/alerts", headers: auth(key), payload: body })).statusCode).toBe(409); // limit 2
+    expect((await inject(app, { method: "DELETE", url: `/v1/alerts/${throwaway.id}`, headers: auth(otherKey) })).statusCode).toBe(404);
+    expect((await inject(app, { method: "DELETE", url: `/v1/alerts/${throwaway.id}`, headers: auth(key) })).statusCode).toBe(204);
   });
 
   it("collects, stores the cheapest price per group and fires the alert once", async () => {
     expect(await runCollector(fake, deps())).toBe("ok");
     expect(hooks).toEqual([expect.objectContaining({ type: "price.below_threshold", gpuModel: "H100", pricingType: "spot", pricePerGpuHour: 1.2, location: "DE" })]);
 
-    const latest = (await app.inject("/v1/prices/latest?gpu=H100")).json().prices;
+    const latest = (await inject(app, "/v1/prices/latest?gpu=H100")).json().prices;
     expect(latest).toEqual([
       expect.objectContaining({ pricingType: "spot", pricePerGpuHour: 1.2, available: 2 }),
       expect.objectContaining({ pricingType: "on_demand", pricePerGpuHour: 2.1, available: 4 }),
     ]);
-    expect((await app.inject("/v1/prices/latest?gpu=A100-80GB")).json().prices[0].available).toBeNull();
+    expect((await inject(app, "/v1/prices/latest?gpu=A100-80GB")).json().prices[0].available).toBeNull();
 
-    const history = (await app.inject("/v1/prices/history?gpu=H100&pricingType=on_demand")).json();
+    const history = (await inject(app, "/v1/prices/history?gpu=H100&pricingType=on_demand")).json();
     expect(history.points).toEqual([expect.objectContaining({ provider: "fake", minPrice: 2.1 })]);
 
-    const html = await app.inject("/");
+    const html = await inject(app, "/");
     expect(html.body).toContain("$1.20");
     expect(html.headers["content-security-policy"]).toBeDefined();
   });
@@ -130,15 +130,15 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
     failNext = true;
     expect(await runCollector(fake, deps())).toBe("error");
     failNext = false;
-    const status = (await app.inject("/v1/collectors")).json().collectors;
+    const status = (await inject(app, "/v1/collectors")).json().collectors;
     expect(status).toEqual([expect.objectContaining({ provider: "fake", status: "error", error: "upstream down" })]);
-    expect((await app.inject("/v1/prices/latest?gpu=H100")).json().prices).toHaveLength(2);
+    expect((await inject(app, "/v1/prices/latest?gpu=H100")).json().prices).toHaveLength(2);
   });
 
   it("validates history ranges", async () => {
-    expect((await app.inject("/v1/prices/history")).statusCode).toBe(400);
-    expect((await app.inject("/v1/prices/history?gpu=H100&from=2020-01-01&to=2021-01-01")).statusCode).toBe(400);
-    expect((await app.inject("/v1/prices/history?gpu=H1%3C00")).statusCode).toBe(400);
+    expect((await inject(app, "/v1/prices/history")).statusCode).toBe(400);
+    expect((await inject(app, "/v1/prices/history?gpu=H100&from=2020-01-01&to=2021-01-01")).statusCode).toBe(400);
+    expect((await inject(app, "/v1/prices/history?gpu=H1%3C00")).statusCode).toBe(400);
   });
 
   it("lets only one replica hold a provider lock", async () => {
