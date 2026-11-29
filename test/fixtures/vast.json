@@ -1,0 +1,114 @@
+{
+ "offers": [
+  {
+   "id": 48882868,
+   "gpu_name": "RTX 4090",
+   "num_gpus": 2,
+   "gpu_ram": 49140,
+   "dph_total": 0.9422222222222221,
+   "min_bid": 0.7999999999999999,
+   "geolocation": "China, CN",
+   "rentable": true
+  },
+  {
+   "id": 52436868,
+   "gpu_name": "RTX 4090",
+   "num_gpus": 1,
+   "gpu_ram": 24564,
+   "dph_total": 0.24222222222222223,
+   "min_bid": 0.21333333333333335,
+   "geolocation": "Washington, US",
+   "rentable": true
+  },
+  {
+   "id": 62590580,
+   "gpu_name": "RTX 5090",
+   "num_gpus": 1,
+   "gpu_ram": 32607,
+   "dph_total": 0.5925925925925926,
+   "min_bid": 0.3466666666666667,
+   "geolocation": "California, US",
+   "rentable": true
+  },
+  {
+   "id": 60796465,
+   "gpu_name": "RTX 5090",
+   "num_gpus": 2,
+   "gpu_ram": 32607,
+   "dph_total": 0.7755555555555556,
+   "min_bid": 0.7733333333333333,
+   "geolocation": "Slovakia, SK",
+   "rentable": true
+  },
+  {
+   "id": 59485048,
+   "gpu_name": "H200",
+   "num_gpus": 1,
+   "gpu_ram": 143771,
+   "dph_total": 5.067982456140351,
+   "min_bid": 1.3157894736842106,
+   "geolocation": "British Columbia, CA",
+   "rentable": true
+  },
+  {
+   "id": 58281680,
+   "gpu_name": "A100 PCIE",
+   "num_gpus": 2,
+   "gpu_ram": 81920,
+   "dph_total": 1.7355555555555555,
+   "min_bid": 0.48,
+   "geolocation": "United Kingdom, GB",
+   "rentable": true
+  },
+  {
+   "id": 53285136,
+   "gpu_name": "L40",
+   "num_gpus": 2,
+   "gpu_ram": 46068,
+   "dph_total": 0.8044444444444444,
+   "min_bid": 0.7733333333333333,
+   "geolocation": "Vietnam, VN",
+   "rentable": true
+  },
+  {
+   "id": 53243442,
+   "gpu_name": "RTX 6000Ada",
+   "num_gpus": 1,
+   "gpu_ram": 49140,
+   "dph_total": 0.6422222222222222,
+   "min_bid": 0.39999999999999997,
+   "geolocation": "Germany, DE",
+   "rentable": true
+  },
+  {
+   "id": 61735766,
+   "gpu_name": "RTX PRO 5000",
+   "num_gpus": 1,
+   "gpu_ram": 73415,
+   "dph_total": 0.6074074074074074,
+   "min_bid": 1.333,
+   "geolocation": "China, CN",
+   "rentable": true
+  },
+  {
+   "id": 61735774,
+   "gpu_name": "RTX PRO 5000",
+   "num_gpus": 2,
+   "gpu_ram": 73415,
+   "dph_total": 1.2074074074074073,
+   "min_bid": 2.666,
+   "geolocation": "China, CN",
+   "rentable": true
+  },
+  {
+   "id": 51575927,
+   "gpu_name": "B200",
+   "num_gpus": 2,
+   "gpu_ram": 183359,
+   "dph_total": 15.002083333333335,
+   "min_bid": 11.875,
+   "geolocation": "Oregon, US",
+   "rentable": true
+  }
+ ]
+}
