@@ -47,7 +47,7 @@ k6 run -e API_KEY=gpt_... load/k6.js
 
 ## Tech
 
-TypeScript (ESM, strict), Fastify 5, Postgres 17 with TimescaleDB via `pg`, zod for config and all inputs, pino, prom-client, Vitest, k6. The API and the worker share one image.
+TypeScript (ESM, strict), Express 5 with helmet, express-rate-limit and pino-http, Postgres 17 with TimescaleDB via `pg`, zod for config and all inputs, prom-client, Vitest + supertest, k6. The API and the worker share one image.
 
 ```
 src/collectors/   one file per provider behind a Collector interface; add a provider by adding a file
@@ -55,7 +55,7 @@ src/domain/       GPU normalisation and aggregation (pure)
 src/collect.ts    one collector run: lock, fetch with retry, store, fire alerts
 src/alerts/       rule matching, SSRF-safe signed webhook delivery
 src/db/           migrations runner and the Postgres repository
-src/api/          HTTP routes and the HTML page
+src/api/          Express setup (http.ts), routes and the HTML page
 ```
 
 Security:
@@ -67,7 +67,7 @@ Security:
 - **Runtime:** config is validated at boot, and containers run non-root on a read-only filesystem with all capabilities dropped.
 - **CI:** runs `pnpm audit`, typecheck, build, tests against TimescaleDB, and a Docker build.
 
-**Measured** on an M-series laptop against the Docker stack, after a live collection of 511 observations across 20 models: 50 readers with 0.5 s think time, plus 5 alert create/delete pairs per second for 45 s, gave 0 errors. The 95th-percentile latency was 34 ms for reads and 25 ms for alert calls.
+**Measured** on an M-series laptop with the API on the host and TimescaleDB in Docker, after a live collection of 513 observations from all three providers, with rate limits raised for the single load-test IP. The load was 50 readers with 0.5 s think time plus 5 alert create/delete pairs per second for 45 s. That gave 0 errors in 11,457 requests, with a 95th-percentile latency of 21 ms for reads and 24 ms for alert calls.
 
 ## Tradeoffs
 
