@@ -1,0 +1,43 @@
+x-app: &app
+  build: .
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    postgres: { condition: service_healthy }
+
+services:
+  postgres:
+    image: timescale/timescaledb:latest-pg17
+    environment:
+      POSTGRES_USER: gpt
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: gpt
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gpt"]
+      interval: 5s
+      retries: 10
+
+  api:
+    <<: *app
+    environment:
+      DATABASE_URL: postgres://gpt:${POSTGRES_PASSWORD}@postgres:5432/gpt
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
+    ports: ["3000:3000"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.js"]
+    environment:
+      DATABASE_URL: postgres://gpt:${POSTGRES_PASSWORD}@postgres:5432/gpt
+      COLLECT_INTERVAL_MINUTES: ${COLLECT_INTERVAL_MINUTES:-15}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9091/healthz"]
+      interval: 30s
+
+volumes:
+  pgdata:
