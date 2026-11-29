@@ -1,8 +1,13 @@
-x-app: &app
-  build: .
+x-hardened: &hardened
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  stop_grace_period: 20s
+
+x-api: &api
+  <<: *hardened
+  build: { context: ., dockerfile: apps/api/Dockerfile }
   depends_on:
     postgres: { condition: service_healthy }
 
@@ -18,19 +23,17 @@ services:
       test: ["CMD-SHELL", "pg_isready -U gpt"]
       interval: 5s
       retries: 10
+    restart: unless-stopped
 
   api:
-    <<: *app
+    <<: *api
     environment:
       DATABASE_URL: postgres://gpt:${POSTGRES_PASSWORD}@postgres:5432/gpt
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
     ports: ["3000:3000"]
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
-      interval: 10s
 
   worker:
-    <<: *app
+    <<: *api
     command: ["node", "dist/worker.js"]
     environment:
       DATABASE_URL: postgres://gpt:${POSTGRES_PASSWORD}@postgres:5432/gpt
@@ -38,6 +41,16 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9091/healthz"]
       interval: 30s
+
+  web:
+    <<: *hardened
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      API_URL: http://api:3000
+    ports: ["3001:3001"]
+    tmpfs: [/app/apps/web/.next/cache]
+    depends_on:
+      api: { condition: service_healthy }
 
 volumes:
   pgdata:
