@@ -44,6 +44,7 @@ pnpm lint && pnpm typecheck && pnpm build
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres pnpm test   # integration tests skip without it; each run uses its own database
 pnpm --filter @gpu-price-tracker/web dev     # web on :3001, API_URL defaults to http://localhost:3000
 k6 run -e API_KEY=gpt_... apps/api/load/k6.js
+cd apps/web && E2E_API_KEY=gpt_... pnpm e2e   # Playwright against the running stack; uses your installed Chrome
 ```
 
 ## Tech
@@ -72,6 +73,7 @@ apps/web/   Next.js 16 (App Router, React 19, Tailwind 4): server-rendered pages
 - **API shutdown:** SIGTERM first fails readiness and drains in-flight requests, then closes keep-alive sockets and the pool, under a hard deadline.
 - **Worker shutdown:** the worker stops scheduling and lets the current collector finish and release its lock before it exits.
 - **Crashes and timeouts:** unhandled errors take the same shutdown path and exit 1. HTTP servers have request, header and keep-alive timeouts.
+- **Image and code scanning:** CI scans every image with Trivy and fails on fixable HIGH or CRITICAL CVEs. CodeQL runs on pushes, pull requests and weekly. Runtime images drop npm and corepack, and the Node base image is pinned by digest.
 - **Updates:** Dependabot covers npm packages, Actions and base images.
 
 **Reliability:**

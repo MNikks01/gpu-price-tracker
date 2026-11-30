@@ -5,3 +5,5 @@ dist
 *.log
 coverage
 .next
+test-results
+playwright-report
