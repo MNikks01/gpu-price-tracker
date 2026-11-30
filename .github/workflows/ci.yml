@@ -47,6 +47,18 @@ jobs:
       - name: Smoke test
         run: scripts/smoke.sh http://localhost:3000 "$(docker compose exec -T api node dist/keys.js ci)"
       - run: curl -sf http://localhost:3001/ | grep -q "Cheapest GPU"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Browser tests (Playwright)
+        working-directory: apps/web
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          E2E_API_KEY="$(docker compose exec -T api node dist/keys.js e2e)" pnpm e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-traces, path: apps/web/test-results }
       - run: scripts/backup-restore-test.sh
       - name: Graceful stop exits 0
         run: |
@@ -66,3 +78,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f apps/${{ matrix.app }}/Dockerfile -t gpu-price-tracker-${{ matrix.app }}:${{ github.sha }} .
+      - name: Scan image (Trivy, fail on fixable HIGH/CRITICAL)
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed gpu-price-tracker-${{ matrix.app }}:${{ github.sha }}
