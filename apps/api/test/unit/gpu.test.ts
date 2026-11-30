@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, normalizeGpu, type Offer } from "../../src/domain/gpu.js";
+import { aggregate, normalizeGpu, type Offer } from "../../src/modules/collection/gpu.js";
 
 describe("normalizeGpu", () => {
   it.each([

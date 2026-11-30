@@ -1,20 +1,28 @@
 import { createServer } from "node:http";
 import pino from "pino";
-import { runCollector } from "./collect.js";
-import { COLLECTORS } from "./collectors/index.js";
-import { createFetchJson } from "./collectors/http.js";
 import { loadConfig } from "./config.js";
-import { migrate } from "./db/migrate.js";
-import { createPool } from "./db/pool.js";
-import { PgRepository } from "./db/repository.js";
-import { closeServer, installShutdown } from "./lifecycle.js";
-import { createMetrics } from "./metrics.js";
+import { initErrorTracking } from "./lib/errors.js";
+import { closeServer, installShutdown } from "./lib/lifecycle.js";
+import { createMetrics } from "./lib/metrics.js";
+import { migrate } from "./lib/migrate.js";
+import { createPool } from "./lib/pool.js";
+import { AlertRepository } from "./modules/alerts/repository.js";
+import { AlertService } from "./modules/alerts/service.js";
+import { COLLECTORS } from "./modules/collection/collectors/index.js";
+import { createFetchJson } from "./modules/collection/collectors/http.js";
+import { CollectionRepository } from "./modules/collection/repository.js";
+import { runCollector } from "./modules/collection/service.js";
 
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL });
+initErrorTracking({ dsn: config.SENTRY_DSN, environment: config.APP_ENV, release: config.GIT_SHA });
 const pool = createPool({ ...config, DB_POOL_MAX: Math.min(config.DB_POOL_MAX, 5) }, log, "gpu-price-tracker-worker");
 await migrate(pool);
-const store = new PgRepository(pool);
+const store = new CollectionRepository(pool);
+const alerts = new AlertService(new AlertRepository(pool), {
+  allowInsecureWebhooks: config.WEBHOOK_ALLOW_INSECURE,
+  maxRulesPerKey: config.MAX_ALERTS_PER_KEY,
+});
 const metrics = createMetrics();
 const fetchJson = createFetchJson();
 
@@ -59,7 +67,7 @@ async function loop() {
         metrics,
         log,
         intervalMinutes: config.COLLECT_INTERVAL_MINUTES,
-        webhookAllowInsecure: config.WEBHOOK_ALLOW_INSECURE,
+        onCollected: (provider, observations) => alerts.dispatch(provider, observations, metrics, log),
       });
     }
     lastCycle = Date.now();

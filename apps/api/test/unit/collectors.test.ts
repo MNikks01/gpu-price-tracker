@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { azureCollector, azureFilter } from "../../src/collectors/azure.js";
-import { runpodCollector } from "../../src/collectors/runpod.js";
-import type { FetchJson } from "../../src/collectors/types.js";
-import { vastCollector } from "../../src/collectors/vast.js";
-import { PRICING_TYPES } from "../../src/domain/gpu.js";
+import { azureCollector, azureFilter } from "../../src/modules/collection/collectors/azure.js";
+import { runpodCollector } from "../../src/modules/collection/collectors/runpod.js";
+import type { FetchJson } from "../../src/modules/collection/collectors/types.js";
+import { vastCollector } from "../../src/modules/collection/collectors/vast.js";
+import { PRICING_TYPES } from "../../src/modules/collection/gpu.js";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8"));
 const serve = (...pages: unknown[]): FetchJson & { urls: string[] } => {

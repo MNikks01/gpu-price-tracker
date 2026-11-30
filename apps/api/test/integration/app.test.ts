@@ -2,23 +2,35 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildApp } from "../../src/api/app.js";
+import { buildApp, type AppDeps } from "../../src/app.js";
+import { createMetrics } from "../../src/lib/metrics.js";
+import { migrate } from "../../src/lib/migrate.js";
+import { AlertRepository } from "../../src/modules/alerts/repository.js";
+import { AlertService } from "../../src/modules/alerts/service.js";
+import { ApiKeyRepository } from "../../src/modules/auth/repository.js";
+import type { Collector } from "../../src/modules/collection/collectors/index.js";
+import type { Offer } from "../../src/modules/collection/gpu.js";
+import { CollectionRepository } from "../../src/modules/collection/repository.js";
+import { runCollector } from "../../src/modules/collection/service.js";
 import { inject } from "../inject.js";
-import { runCollector } from "../../src/collect.js";
-import type { Collector } from "../../src/collectors/index.js";
-import { migrate } from "../../src/db/migrate.js";
-import { PgRepository } from "../../src/db/repository.js";
-import type { Offer } from "../../src/domain/gpu.js";
-import { createMetrics } from "../../src/metrics.js";
 
 const adminUrl = process.env.DATABASE_URL;
 const dbName = `gpt_test_${process.pid}_${Date.now()}`;
 const silent = { info() {}, warn() {}, error() {} };
+const config: AppDeps["config"] = {
+  LOG_LEVEL: "silent",
+  RATE_LIMIT_PER_MINUTE: 1000,
+  TRUST_PROXY: false,
+  WEBHOOK_ALLOW_INSECURE: true,
+  MAX_ALERTS_PER_KEY: 2,
+  CORS_ORIGINS: [],
+};
 
 describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
   let admin: pg.Pool;
   let pool: pg.Pool;
-  let repo: PgRepository;
+  let repo: CollectionRepository;
+  let alerts: AlertService;
   let app: ReturnType<typeof buildApp>;
   let key: string;
   let otherKey: string;
@@ -47,16 +59,19 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
       return offers;
     },
   };
-  const deps = () => ({
-    store: repo,
-    fetchJson: async () => ({}),
-    metrics: createMetrics(),
-    log: silent,
-    intervalMinutes: 15,
-    webhookAllowInsecure: true,
-    retries: 1,
-    retryDelayMs: 1,
-  });
+  const deps = () => {
+    const metrics = createMetrics();
+    return {
+      store: repo,
+      fetchJson: async () => ({}),
+      metrics,
+      log: silent,
+      intervalMinutes: 15,
+      retries: 1,
+      retryDelayMs: 1,
+      onCollected: (provider: string, observations: Offer[]) => alerts.dispatch(provider, observations, metrics, silent),
+    };
+  };
   const auth = (k: string) => ({ authorization: `Bearer ${k}` });
 
   beforeAll(async () => {
@@ -65,16 +80,15 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
     const url = new URL(adminUrl!);
     url.pathname = `/${dbName}`;
     pool = new pg.Pool({ connectionString: url.toString() });
-    expect(await migrate(pool)).toEqual(["001_init.sql"]);
-    repo = new PgRepository(pool);
-    key = await repo.createKey("test");
-    otherKey = await repo.createKey("other");
+    expect(await migrate(pool)).toEqual(["001_init.sql", "002_idempotency.sql"]);
+    repo = new CollectionRepository(pool);
+    alerts = new AlertService(new AlertRepository(pool), { allowInsecureWebhooks: true, maxRulesPerKey: 2 });
+    const keys = new ApiKeyRepository(pool);
+    key = await keys.create("test");
+    otherKey = await keys.create("other");
     await new Promise<void>((r) => hookServer.listen(0, "127.0.0.1", r));
     hookUrl = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}/hook`;
-    app = buildApp({
-      config: { LOG_LEVEL: "silent", RATE_LIMIT_PER_MINUTE: 1000, TRUST_PROXY: false, WEBHOOK_ALLOW_INSECURE: true, MAX_ALERTS_PER_KEY: 2 },
-      repo,
-    });
+    app = buildApp({ config, pool });
   });
 
   afterAll(async () => {
@@ -169,5 +183,59 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
     expect(release).not.toBeNull();
     expect(await runCollector(fake, deps())).toBe("skipped");
     await release!();
+  });
+
+  it("replays an Idempotency-Key retry instead of creating a second alert", async () => {
+    const body = { gpuModel: "L4", maxPricePerGpuHour: 0.1, webhookUrl: hookUrl };
+    const headers = { ...auth(otherKey), "idempotency-key": "alert-retry-1" };
+    const first = await inject(app, { method: "POST", url: "/v1/alerts", headers, payload: body });
+    const retry = await inject(app, { method: "POST", url: "/v1/alerts", headers, payload: body });
+    expect(first.statusCode).toBe(201);
+    expect(retry.json().id).toBe(first.json().id);
+    expect(retry.headers["idempotent-replayed"]).toBe("true");
+    expect(
+      (await inject(app, { method: "POST", url: "/v1/alerts", headers, payload: { ...body, maxPricePerGpuHour: 0.2 } })).statusCode,
+    ).toBe(422);
+    expect((await inject(app, { url: "/v1/alerts", headers: auth(otherKey) })).json().alerts).toHaveLength(1);
+  });
+
+  it("paginates alerts", async () => {
+    await inject(app, {
+      method: "POST",
+      url: "/v1/alerts",
+      headers: auth(otherKey),
+      payload: { gpuModel: "T4", maxPricePerGpuHour: 0.1, webhookUrl: hookUrl },
+    });
+    const all = (await inject(app, { url: "/v1/alerts", headers: auth(otherKey) })).json().alerts;
+    const page = (await inject(app, { url: "/v1/alerts?limit=1&offset=1", headers: auth(otherKey) })).json();
+    expect(page).toMatchObject({ limit: 1, offset: 1 });
+    expect(page.alerts).toEqual([all[1]]);
+  });
+
+  it("records provider health as dependency metrics", async () => {
+    const metrics = createMetrics();
+    await pool.query("UPDATE collection_runs SET started_at = started_at - interval '1 hour'");
+    failNext = true;
+    await runCollector(fake, { ...deps(), metrics });
+    failNext = false;
+    expect(await metrics.registry.metrics()).toMatch(/dependency_up\{dependency="fake"\} 0/);
+  });
+
+  it("reports not ready when the database is unreachable", async () => {
+    const deadPool = new pg.Pool({ connectionString: "postgres://x:y@127.0.0.1:1/none", connectionTimeoutMillis: 500 });
+    expect((await inject(buildApp({ config, pool: deadPool }), "/readyz")).statusCode).toBe(503);
+    await deadPool.end();
+  });
+
+  it("allows CORS only for configured origins", async () => {
+    const corsApp = buildApp({ config: { ...config, CORS_ORIGINS: ["https://gpu.example"] }, pool });
+    expect(
+      (await inject(corsApp, { url: "/v1/collectors", headers: { origin: "https://gpu.example" } })).headers["access-control-allow-origin"],
+    ).toBe("https://gpu.example");
+    expect(
+      (await inject(corsApp, { url: "/v1/collectors", headers: { origin: "https://evil.example" } })).headers[
+        "access-control-allow-origin"
+      ],
+    ).toBeUndefined();
   });
 });

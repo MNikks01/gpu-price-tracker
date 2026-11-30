@@ -1,4 +1,4 @@
-import type { Offer } from "../domain/gpu.js";
+import type { Offer } from "../gpu.js";
 
 export type FetchJson = (url: string, init?: RequestInit) => Promise<unknown>;
 

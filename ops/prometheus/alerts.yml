@@ -1,0 +1,35 @@
+groups:
+  - name: api
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "API scrape target is down" }
+      - alert: HighErrorRate
+        expr: job:http_requests:error_ratio_5m{job="api"} > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "More than 2% of API requests return 5xx" }
+      - alert: HighP99Latency
+        expr: max(route:http_request_duration_seconds:p99_5m) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "p99 latency above 1 s on {{ $labels.route }}" }
+      - alert: DependencyDown
+        expr: min by (dependency) (dependency_up) == 0
+        for: 30m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.dependency }} has been failing for 30 minutes" }
+  - name: worker
+    rules:
+      - alert: WorkerDown
+        expr: up{job="worker"} == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "Collector worker is down" }
+      - alert: CollectorStale
+        expr: time() - collector_last_success_timestamp_seconds > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "No successful {{ $labels.provider }} collection for over an hour" }

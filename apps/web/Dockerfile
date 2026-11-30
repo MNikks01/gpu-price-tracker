@@ -9,12 +9,14 @@ COPY apps/web ./apps/web
 RUN pnpm install --frozen-lockfile --filter @gpu-price-tracker/web && pnpm --filter @gpu-price-tracker/web build
 
 FROM node:24-alpine
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3001 HOSTNAME=0.0.0.0
+# NEXT_MANUAL_SIG_HANDLE hands SIGTERM to graceful.mjs (Next would exit 143 without draining health checks).
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3001 HOSTNAME=0.0.0.0 NEXT_MANUAL_SIG_HANDLE=true
 WORKDIR /app
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --chown=node:node apps/web/graceful.mjs ./apps/web/graceful.mjs
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:3001/api/healthz || exit 1
 STOPSIGNAL SIGTERM
-CMD ["node", "apps/web/server.js"]
+CMD ["node", "apps/web/graceful.mjs"]

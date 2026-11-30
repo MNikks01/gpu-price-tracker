@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizeGpu, type Offer, type PricingType } from "../domain/gpu.js";
+import { normalizeGpu, type Offer, type PricingType } from "../gpu.js";
 import type { Collector } from "./types.js";
 
 const price = z.number().nullish();
