@@ -1,10 +1,10 @@
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { matchAlerts } from "../../src/alerts/match.js";
-import { assertSafeWebhookUrl, deliverWebhook, isPrivateAddress, sign } from "../../src/alerts/webhook.js";
-import type { DeliverableRule } from "../../src/db/repository.js";
-import type { Observation } from "../../src/domain/gpu.js";
+import { matchAlerts } from "../../src/modules/alerts/match.js";
+import { assertSafeWebhookUrl, deliverWebhook, isPrivateAddress, sign } from "../../src/modules/alerts/webhook.js";
+import type { DeliverableRule } from "../../src/modules/alerts/repository.js";
+import type { Observation } from "../../src/modules/collection/gpu.js";
 
 describe("isPrivateAddress", () => {
   it.each([

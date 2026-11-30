@@ -1,5 +1,5 @@
-import type { Observation } from "../domain/gpu.js";
-import type { DeliverableRule } from "../db/repository.js";
+import type { Observation } from "../collection/gpu.js";
+import type { DeliverableRule } from "./repository.js";
 
 /** For each rule, the cheapest observation at or under its threshold, if any. */
 export function matchAlerts(rules: DeliverableRule[], observations: Observation[]) {

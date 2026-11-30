@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizeGpu, type Offer } from "../domain/gpu.js";
+import { normalizeGpu, type Offer } from "../gpu.js";
 import type { Collector } from "./types.js";
 
 const VastResponse = z.object({

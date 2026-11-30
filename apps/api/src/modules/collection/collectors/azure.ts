@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Offer } from "../domain/gpu.js";
+import type { Offer } from "../gpu.js";
 import type { Collector } from "./types.js";
 
 /** Azure GPU VM sizes we track: canonical model and GPUs per VM. */
