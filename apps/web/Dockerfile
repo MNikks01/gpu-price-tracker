@@ -9,8 +9,8 @@ COPY apps/web ./apps/web
 RUN pnpm install --frozen-lockfile --filter @gpu-price-tracker/web && pnpm --filter @gpu-price-tracker/web build
 
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
-# npm and corepack are never run here; removing them drops their bundled CVEs from the image.
-RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+# npm and corepack are never run here; removing them drops their bundled CVEs. apk upgrade picks up OS fixes newer than the pinned base.
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 # NEXT_MANUAL_SIG_HANDLE hands SIGTERM to graceful.mjs (Next would exit 143 without draining health checks).
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3001 HOSTNAME=0.0.0.0 NEXT_MANUAL_SIG_HANDLE=true
 WORKDIR /app
