@@ -41,6 +41,12 @@ export function buildApp({ config, pool, metrics = createMetrics(), isShuttingDo
   app.use(perMinute(config.RATE_LIMIT_PER_MINUTE));
   app.use(express.json({ limit: "16kb" }));
   app.use(priceRoutes(new PriceRepository(pool)));
-  app.use(alertRoutes({ service: alerts, authenticate: bearerAuth((k) => keys.findActiveId(k)), idempotency: idempotency(pool) }));
+  app.use(
+    alertRoutes({
+      service: alerts,
+      authenticate: bearerAuth((k) => keys.findActiveId(k)),
+      idempotency: idempotency(pool, { omit: ["signingSecret"] }),
+    }),
+  );
   return finish(app);
 }

@@ -14,8 +14,10 @@ const KEY = /^[\w-]{8,128}$/;
  * Idempotency-Key support for create endpoints (mount after auth). The first request with a key runs and its
  * response is stored for 24 h; a retry with the same key and body replays it, a different body is 422, and a
  * retry while the first is still running is 409. A 5xx response is not stored, so the client can retry.
+ * Top-level fields named in `omit` (secrets shown once) are never stored, so a replay returns the response without them.
  */
-export function idempotency(pool: pg.Pool): RequestHandler {
+export function idempotency(pool: pg.Pool, opts: { omit?: readonly string[] } = {}): RequestHandler {
+  const omit = opts.omit ?? [];
   return async (req, res, next) => {
     const key = req.header("idempotency-key");
     if (key === undefined) return next();
@@ -60,10 +62,15 @@ export function idempotency(pool: pg.Pool): RequestHandler {
               scope,
               key,
               res.statusCode,
-              JSON.stringify(body ?? null),
+              JSON.stringify(withoutFields(body ?? null, omit)),
             ]);
       done.catch((err: unknown) => req.log.error({ err }, "failed to record idempotent response"));
     });
     next();
   };
+}
+
+function withoutFields(body: unknown, omit: readonly string[]): unknown {
+  if (omit.length === 0 || typeof body !== "object" || body === null || Array.isArray(body)) return body;
+  return Object.fromEntries(Object.entries(body).filter(([k]) => !omit.includes(k)));
 }

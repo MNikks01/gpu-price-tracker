@@ -80,7 +80,7 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
     const url = new URL(adminUrl!);
     url.pathname = `/${dbName}`;
     pool = new pg.Pool({ connectionString: url.toString() });
-    expect(await migrate(pool)).toEqual(["001_init.sql", "002_idempotency.sql"]);
+    expect(await migrate(pool)).toEqual(["001_init.sql", "002_idempotency.sql", "003_idempotency_drop_secrets.sql"]);
     repo = new CollectionRepository(pool);
     alerts = new AlertService(new AlertRepository(pool), { allowInsecureWebhooks: true, maxRulesPerKey: 2 });
     const keys = new ApiKeyRepository(pool);
@@ -200,6 +200,11 @@ describe.skipIf(!adminUrl)("collection, alerts and API (Postgres)", () => {
     expect(first.statusCode).toBe(201);
     expect(retry.json().id).toBe(first.json().id);
     expect(retry.headers["idempotent-replayed"]).toBe("true");
+    // The signing secret is shown once and never persisted for replay.
+    expect(first.json().signingSecret).toMatch(/^whsec_/);
+    expect(retry.json()).not.toHaveProperty("signingSecret");
+    const stored = await pool.query<{ response: unknown }>("SELECT response FROM idempotency_keys WHERE key = 'alert-retry-1'");
+    expect(JSON.stringify(stored.rows)).not.toContain("whsec_");
     expect(
       (await inject(app, { method: "POST", url: "/v1/alerts", headers, payload: { ...body, maxPricePerGpuHour: 0.2 } })).statusCode,
     ).toBe(422);

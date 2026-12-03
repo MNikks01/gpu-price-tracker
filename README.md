@@ -79,7 +79,7 @@ apps/web/   Next.js 16 (App Router, React 19, Tailwind 4): server-rendered pages
 **Reliability:**
 
 - **Bounded retries:** collectors retry 3 times with exponential backoff. Only idempotent GETs are retried.
-- **Idempotent creates:** `POST /v1/alerts` accepts an `Idempotency-Key`. A retry replays the stored response, a different body with the same key returns 422, and a concurrent duplicate returns 409.
+- **Idempotent creates:** `POST /v1/alerts` accepts an `Idempotency-Key`. A retry replays the stored response without the signing secret, which is never stored (delete and recreate the alert if it was lost). A different body with the same key returns 422, and a concurrent duplicate returns 409.
 - **Alert firing:** rules fire once per cooldown through an atomic claim, so replicas can't double-send.
 - **Pagination:** alert lists page with `limit` (max 100) and `offset`. Price reads are naturally bounded by model × provider, and history by its 90-day range.
 - **Database pool:** the API keeps up to 10 connections and the worker up to 5. Keep (API replicas × 10 + workers × 5) below Postgres `max_connections`.
