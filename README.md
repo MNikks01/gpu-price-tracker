@@ -2,6 +2,8 @@
 
 Tracks on-demand and spot GPU prices and availability across clouds, keeps the history, and sends webhook alerts when a GPU drops below your price.
 
+![gpu-price-tracker demo](docs/demo.gif)
+
 ## Features
 
 - **Collectors** for three public price sources, no provider keys needed:
