@@ -51,6 +51,32 @@ describe("runpodCollector", () => {
     });
     expect(offers.filter((o) => o.gpuModel === "A100-40GB").map((o) => o.location)).toEqual(["community-cloud"]); // securePrice 0 = not offered
   });
+  it("skips tiers RunPod flags as not offered, and MIG slices", async () => {
+    const gpu = (id: string, displayName: string, extra: object) => ({
+      id,
+      displayName,
+      memoryInGb: 141,
+      securePrice: 3.79,
+      communityPrice: 0.5,
+      secureSpotPrice: null,
+      communitySpotPrice: null,
+      ...extra,
+    });
+    const offers = await runpodCollector.collect(
+      serve({
+        data: {
+          gpuTypes: [
+            gpu("NVIDIA H200 NVL", "H200 NVL", { secureCloud: true, communityCloud: false }),
+            gpu("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb", "PRO 6000 MIG 24GB", {
+              secureCloud: true,
+              communityCloud: true,
+            }),
+          ],
+        },
+      }),
+    );
+    expect(offers.map((o) => [o.gpuModel, o.location, o.pricePerGpuHour])).toEqual([["H200", "secure-cloud", 3.79]]);
+  });
   it("rejects a malformed response", async () => {
     await expect(runpodCollector.collect(serve({ errors: [{ message: "x" }] }))).rejects.toThrow();
   });
